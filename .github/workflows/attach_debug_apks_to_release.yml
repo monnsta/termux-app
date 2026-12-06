@@ -5,6 +5,11 @@ on:
     types:
       - published
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag to build and upload APKs for
+        required: true
+        type: string
 
 jobs:
   attach-apks:
@@ -22,13 +27,14 @@ jobs:
       - name: Clone repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ env.GITHUB_REF }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.event.release.tag_name }}
           submodules: recursive
 
       - name: Build and attach APKs to release
         shell: bash {0}
         env:
           PACKAGE_VARIANT: ${{ matrix.package_variant }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.event.release.tag_name }}
         run: |
           exit_on_error() {
               echo "$1" >&2
@@ -36,7 +42,7 @@ jobs:
           }
 
           echo "Setting vars"
-          RELEASE_VERSION_NAME="${GITHUB_REF/refs\/tags\//}"
+          RELEASE_VERSION_NAME="$RELEASE_TAG"
           if ! printf "%s" "${RELEASE_VERSION_NAME/v/}" | grep -qP '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$'; then
            exit_on_error "The versionName '${RELEASE_VERSION_NAME/v/}' is not a valid version as per semantic version '2.0.0' spec in the format 'major.minor.patch(-prerelease)(+buildmetadata)'. https://semver.org/spec/v2.0.0.html."
           fi
@@ -45,9 +51,9 @@ jobs:
           APK_VERSION_TAG="$RELEASE_VERSION_NAME+${{ env.PACKAGE_VARIANT }}-github-debug"
           APK_BASENAME_PREFIX="termux-app_$APK_VERSION_TAG"
 
-          echo "Building APKs for 'APK_VERSION_TAG' release"
-          export TERMUX_APK_VERSION_TAG="$APK_VERSION_TAG" # Used by app/build.gradle
-          export TERMUX_PACKAGE_VARIANT="${{ env.PACKAGE_VARIANT }}" # Used by app/build.gradle
+          echo "Building APKs for '$APK_VERSION_TAG' release"
+          export TERMUX_APK_VERSION_TAG="$APK_VERSION_TAG"
+          export TERMUX_PACKAGE_VARIANT="$PACKAGE_VARIANT"
           if ! ./gradlew assembleDebug; then
             exit_on_error "Build failed for '$APK_VERSION_TAG' release."
           fi
@@ -60,7 +66,7 @@ jobs:
             fi
           done
 
-          echo "Generating sha25sums file"
+          echo "Generating sha256sums file"
           if ! (cd "$APK_DIR_PATH"; sha256sum \
             "${APK_BASENAME_PREFIX}_universal.apk" \
             "${APK_BASENAME_PREFIX}_arm64-v8a.apk" \
@@ -68,11 +74,11 @@ jobs:
             "${APK_BASENAME_PREFIX}_x86_64.apk" \
             "${APK_BASENAME_PREFIX}_x86.apk" \
             > "${APK_BASENAME_PREFIX}_sha256sums"); then
-            exit_on_error "Generate sha25sums failed for '$APK_VERSION_TAG' release."
+            exit_on_error "Generate sha256sums failed for '$APK_VERSION_TAG' release."
           fi
 
-          echo "Attaching APKs to github release"
-          if ! gh release upload "$RELEASE_VERSION_NAME" \
+          echo "Attaching APKs to GitHub release"
+          if ! gh release upload "$RELEASE_TAG" \
           "$APK_DIR_PATH/${APK_BASENAME_PREFIX}_universal.apk" \
           "$APK_DIR_PATH/${APK_BASENAME_PREFIX}_arm64-v8a.apk" \
           "$APK_DIR_PATH/${APK_BASENAME_PREFIX}_armeabi-v7a.apk" \
@@ -80,5 +86,5 @@ jobs:
           "$APK_DIR_PATH/${APK_BASENAME_PREFIX}_x86.apk" \
           "$APK_DIR_PATH/${APK_BASENAME_PREFIX}_sha256sums" \
           --clobber; then
-            exit_on_error "Attach APKs to release failed for '$APK_VERSION_TAG' release."
+            exit_on_error "Attach APKs to GitHub release failed for '$APK_VERSION_TAG' release."
           fi
