@@ -65,6 +65,16 @@ public class TermuxApplication extends Application {
             Logger.logErrorExtended(LOG_TAG, "Termux files directory is not accessible\n" + error);
         }
 
+        if ("apt-android-7".equals(BuildConfig.TERMUX_PACKAGE_VARIANT)) {
+			try {
+				Class<?> apiApplication = Class.forName("com.termux.api.TermuxAPIApplication");
+				apiApplication.getMethod("initialize", Application.class).invoke(null, this);
+				Logger.logInfo(LOG_TAG, "Termux:API initialized");
+			} catch (ReflectiveOperationException e) {
+				Logger.logStackTraceWithMessage(LOG_TAG, "Initialize Termux:API failed", e);
+			}
+		}
+
         // Init TermuxShellEnvironment constants and caches after everything has been setup including termux-am-socket server
         TermuxShellEnvironment.init(this);
 

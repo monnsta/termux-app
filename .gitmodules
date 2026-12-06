@@ -1,0 +1,3 @@
+[submodule "vendor/termux-api"]
+	path = vendor/termux-api
+	url = https://github.com/termux/termux-api.git

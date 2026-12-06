@@ -21,6 +21,7 @@ android {
     def apkVersionTag = System.getenv("TERMUX_APK_VERSION_TAG") ?: ""
     def splitAPKsForDebugBuilds = System.getenv("TERMUX_SPLIT_APKS_FOR_DEBUG_BUILDS") ?: "1"
     def splitAPKsForReleaseBuilds = System.getenv("TERMUX_SPLIT_APKS_FOR_RELEASE_BUILDS") ?: "0" // F-Droid does not support split APKs #1904
+    def appMinSdkVersion = project.ext.packageVariant == "apt-android-7" ? 24 : project.properties.minSdkVersion.toInteger()
 
     dependencies {
         implementation "androidx.annotation:annotation:1.9.0"
@@ -41,7 +42,7 @@ android {
     }
 
     defaultConfig {
-        minSdkVersion project.properties.minSdkVersion.toInteger()
+        minSdkVersion appMinSdkVersion
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
         versionCode 118
         versionName "0.118.0"
@@ -146,6 +147,10 @@ android {
 }
 
 dependencies {
+    if (packageVariant == "apt-android-7") {
+        implementation project(":termux-api")
+    }
+
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.robolectric:robolectric:4.10"
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:1.1.5"

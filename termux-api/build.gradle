@@ -1,0 +1,53 @@
+plugins {
+	id "com.android.library"
+}
+
+android {
+	namespace "com.termux.api"
+	compileSdkVersion project.properties.compileSdkVersion.toInteger()
+
+	defaultConfig {
+		minSdkVersion 24
+	}
+
+	sourceSets {
+		main {
+			java.srcDirs = ["../vendor/termux-api/app/src/main/java"]
+			res.srcDirs = ["../vendor/termux-api/app/src/main/res"]
+			manifest.srcFile "src/main/AndroidManifest.xml"
+		}
+	}
+
+	compileOptions {
+		coreLibraryDesugaringEnabled true
+		sourceCompatibility JavaVersion.VERSION_11
+		targetCompatibility JavaVersion.VERSION_11
+	}
+
+	buildFeatures {
+		buildConfig true
+	}
+}
+
+dependencies {
+	coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:1.1.5"
+
+	implementation "androidx.annotation:annotation:1.9.0"
+	implementation "androidx.biometric:biometric:1.2.0-alpha05"
+	implementation "androidx.core:core:1.13.1"
+	implementation "androidx.media:media:1.7.0"
+	implementation "androidx.preference:preference:1.2.1"
+	implementation "com.google.android.material:material:1.12.0"
+	implementation "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava"
+
+	implementation project(":termux-shared")
+}
+
+tasks.register("applyTermuxApiPatches", Copy) {
+	from("src/overrides")
+	into("../vendor/termux-api/app/src/main/java")
+}
+
+tasks.named("preBuild").configure {
+	dependsOn("applyTermuxApiPatches")
+}
