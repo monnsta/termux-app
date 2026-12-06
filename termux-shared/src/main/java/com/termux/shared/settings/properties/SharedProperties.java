@@ -256,29 +256,58 @@ public class SharedProperties {
             return properties;
     }
 
-    /** Returns the first {@link File} found in
-     * {@code propertiesFilePaths} from which app properties can be loaded. If the {@link File} found
-     * is not a regular file or is not readable, then {@code null} is returned. Symlinks **will not**
-     * be followed for potential security reasons.
+    /** Returns the first readable regular properties file found in {@code propertiesFilePaths}.
+     * Symbolic links are only followed when their targets resolve inside {@code allowedSymlinkDirectory}.
      *
      * @param propertiesFilePaths The {@link List<String>} containing properties file paths.
-     * @param logTag If log tag to use for logging errors.
-     * @return Returns the {@link File} object for Termux:Float app properties.
+     * @param logTag The log tag to use for logging errors.
+     * @return Returns the first readable properties file, or {@code null} if none is found.
      */
     public static File getPropertiesFileFromList(List<String> propertiesFilePaths, @NonNull String logTag) {
+        return getPropertiesFileFromList(propertiesFilePaths, logTag, null);
+    }
+
+    /**
+     * @param allowedSymlinkDirectory The directory that symbolic-link targets must remain under.
+     */
+    public static File getPropertiesFileFromList(List<String> propertiesFilePaths, @NonNull String logTag,
+                                                 @Nullable File allowedSymlinkDirectory) {
         if (propertiesFilePaths == null || propertiesFilePaths.size() == 0)
             return null;
 
-        for(String propertiesFilePath : propertiesFilePaths) {
-            File propertiesFile = new File(propertiesFilePath);
+        String allowedDirectoryPath = null;
+        if (allowedSymlinkDirectory != null) {
+            try {
+                if (allowedSymlinkDirectory.isDirectory())
+                    allowedDirectoryPath = allowedSymlinkDirectory.getCanonicalPath() + File.separator;
+            } catch (Exception e) {
+                Logger.logWarn(logTag, "Could not resolve allowed symbolic-link directory: " + e.getMessage());
+            }
+        }
 
-            // Symlinks **will not** be followed.
+        for (String propertiesFilePath : propertiesFilePaths) {
+            File propertiesFile = new File(propertiesFilePath);
             FileType fileType = FileUtils.getFileType(propertiesFilePath, false);
+
             if (fileType == FileType.REGULAR) {
                 if (propertiesFile.canRead())
                     return propertiesFile;
                 else
                     Logger.logWarn(logTag, "Ignoring properties file at \"" + propertiesFilePath + "\" since it is not readable");
+            } else if (fileType == FileType.SYMLINK && allowedDirectoryPath != null) {
+                FileType targetType = FileUtils.getFileType(propertiesFilePath, true);
+                if (targetType == FileType.REGULAR) {
+                    try {
+                        String targetPath = propertiesFile.getCanonicalPath();
+                        if (targetPath.startsWith(allowedDirectoryPath) && propertiesFile.canRead())
+                            return propertiesFile;
+                        Logger.logWarn(logTag, "Ignoring symbolic-link properties file at \"" + propertiesFilePath + "\" since its target is outside the allowed directory or is not readable");
+                    } catch (Exception e) {
+                        Logger.logWarn(logTag, "Ignoring symbolic-link properties file at \"" + propertiesFilePath + "\" since its target could not be resolved: " + e.getMessage());
+                    }
+                } else {
+                    Logger.logWarn(logTag, "Ignoring symbolic-link properties file at \"" + propertiesFilePath + "\" with target type: \"" + targetType.getName() + "\"");
+                }
             } else if (fileType != FileType.NO_EXIST) {
                 Logger.logWarn(logTag, "Ignoring properties file at \"" + propertiesFilePath + "\" of type: \"" + fileType.getName() + "\"");
             }
@@ -287,7 +316,6 @@ public class SharedProperties {
         Logger.logDebug(logTag, "No readable properties file found at: " + propertiesFilePaths);
         return null;
     }
-
 
 
     public static String getProperty(Context context, File propertiesFile, String key, String def) {
