@@ -1,1 +1,5 @@
 include ':app', ':termux-shared', ':terminal-emulator', ':terminal-view'
+
+if (System.getenv("TERMUX_PACKAGE_VARIANT") != "apt-android-5") {
+	include ':termux-api'
+}
